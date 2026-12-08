@@ -21,7 +21,10 @@ struct SystemActionLink: View {
         case customPreset = "custom-presets"
         
         var deeplink: URL {
-            URL(string: "loop://\(rawValue)")!
+            // Use the main app's own URL scheme (it differs when the app is renamed), falling back to "loop"
+            let scheme = (Bundle.main.object(forInfoDictionaryKey: "AppURLScheme") as? String)
+                .flatMap { $0.isEmpty || $0.hasPrefix("$(") ? nil : $0 } ?? "loop"
+            return URL(string: "\(scheme)://\(rawValue)") ?? URL(string: "loop://\(rawValue)")!
         }
     }
     

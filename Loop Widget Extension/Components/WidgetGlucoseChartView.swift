@@ -3,7 +3,7 @@
 //  Loop Widget Extension
 //
 //  Sara's Pancreas customization: a small CGM-style glucose chart for the home-screen widget.
-//  History only (last 3 hours), black dots, fixed 40–300 mg/dL scale, 70 and 200 reference lines.
+//  History only (last 3 hours), black dots, fixed 40–300 mg/dL scale, 70–180 gray band (friend build).
 //
 
 import Charts
@@ -37,7 +37,7 @@ struct WidgetGlucoseChartView: View {
     }
 
     private var lowLine: Double { value(70) }
-    private var highLine: Double { value(200) }
+    private var highLine: Double { value(180) } // Loop (friend build): Dexcom-style 70–180
     private var yMin: Double { value(40) }
     private var yMax: Double {
         let top = value(300)
@@ -53,11 +53,25 @@ struct WidgetGlucoseChartView: View {
         isStale ? Color(UIColor.systemGray3) : Color(UIColor.label)
     }
 
+    private func color(for value: Double) -> Color {
+        if isStale { return dotColor }
+        if value > highLine { return Color(red: 0.95, green: 0.70, blue: 0) }
+        if value < lowLine { return .red }
+        return dotColor
+    }
+
     var body: some View {
         let now = Date()
         let start = now.addingTimeInterval(-historyInterval)
 
         Chart {
+            RectangleMark(
+                xStart: .value("Start", start),
+                xEnd: .value("End", now),
+                yStart: .value("Low", lowLine),
+                yEnd: .value("High", highLine)
+            )
+            .foregroundStyle(Color(UIColor.systemGray4).opacity(0.6))
             RuleMark(y: .value("High", highLine))
                 .foregroundStyle(Color(red: 0.85, green: 0.64, blue: 0))
                 .lineStyle(StrokeStyle(lineWidth: 1))
@@ -70,7 +84,7 @@ struct WidgetGlucoseChartView: View {
                     y: .value("Glucose", point.value)
                 )
                 .symbolSize(14)
-                .foregroundStyle(dotColor)
+                .foregroundStyle(color(for: point.value))
             }
         }
         .chartXScale(domain: start...now)

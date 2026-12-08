@@ -796,7 +796,7 @@ final class BolusEntryViewModel: ObservableObject {
     // Sara's Pancreas: fraction of the recommended MEAL bolus to pre-fill in the entry field.
     // Applies only when a carb entry is attached (meal bolus); a plain correction bolus is pre-filled in full as in standard Loop.
     // This only lowers the pre-filled suggestion; the recommendation shown on screen and the user's typed amount are unchanged.
-    static let mealBolusPrefillFraction: Double = 0.6
+    static let mealBolusPrefillFraction: Double = 1.0 // Loop (friend build): full recommendation, as standard Loop
 
     /// The amount to pre-fill in the bolus field for a given recommendation, rounded to the pump's bolus increment and never above the scaled amount.
     func prefillAmount(forRecommendation recommendation: HKQuantity?) -> Double {

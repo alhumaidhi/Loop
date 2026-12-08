@@ -31,6 +31,8 @@ class StatusChartsManager: ChartsManager {
         let glucose = PredictedGlucoseChart(predictedGlucoseBounds: .default,
                                             yAxisStepSizeMGDLOverride: FeatureFlags.predictedGlucoseChartClampEnabled ? 40 : nil)
         glucose.usesFixedGlucoseAxis = true
+        // Loop (friend build): Dexcom-style gray 70–180 band, yellow highs, red lows
+        glucose.cgmStyleRangeMGDL = 70...180
         let iob = IOBChart()
         let dose = DoseChart()
         let cob = COBChart()

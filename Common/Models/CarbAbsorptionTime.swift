@@ -14,9 +14,9 @@ enum CarbAbsorptionTime: Int, CaseIterable {
     var emoji: String {
         switch self {
         case .fast:
-            return "🌮"
+            return "🍭"
         case .medium:
-            return "🍽️"
+            return "🌮"
         case .slow:
             return "🍕"
         }
