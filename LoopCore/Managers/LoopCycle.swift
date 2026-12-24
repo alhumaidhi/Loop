@@ -631,9 +631,10 @@ enum SaraPartialApplication {
     /// and switch the built-in ramp off for this run. If anything needed is missing, the input is left untouched and
     /// standard Loop behavior applies.
     static func apply(to input: inout StoredDataAlgorithmInput) {
+        let predictionStart = input.predictionStart
         guard input.experiments.contains(.glucoseBasedApplicationFactor),
               let latestGlucose = input.glucoseHistory.last,
-              let lowerTarget = input.targetMgdl.last(where: { $0.startDate <= input.predictionStart })?.value.lowerBound
+              let lowerTarget = input.targetMgdl.last(where: { $0.startDate <= predictionStart })?.value.lowerBound
         else {
             return
         }
