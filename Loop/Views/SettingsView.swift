@@ -919,9 +919,10 @@ struct DisplaySettingsView: View {
             Section(header: Text("Time Window"), footer: Text("The full forecast covers your insulin action time.")) {
                 Picker("Time Window", selection: $historyHours) {
                     timeWindowRow("Full Forecast", detail: "As much history as fits").tag(0)
-                    timeWindowRow("3 Hours", detail: "3 h back, 3 h ahead").tag(3)
-                    timeWindowRow("6 Hours", detail: "6 h back, full forecast").tag(6)
-                    timeWindowRow("12 Hours", detail: "12 h back, full forecast").tag(12)
+                    timeWindowRow("3 Hours", detail: "3 h back, 2–3 h ahead").tag(3)
+                    timeWindowRow("6 Hours", detail: "6 h back, 2–3 h ahead").tag(6)
+                    timeWindowRow("12 Hours", detail: "12 h back, 2–3 h ahead").tag(12)
+                    timeWindowRow("24 Hours", detail: "24 h back, 2–3 h ahead").tag(24) // Sara's Pancreas
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()

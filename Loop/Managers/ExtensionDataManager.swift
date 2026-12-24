@@ -191,6 +191,7 @@ final class ExtensionDataManager {
         context.cgmLifecycleProgressContext = DeviceLifecycleProgressContext(from: dataManager.cgmLifecycleProgress)
 
         context.carbsOnBoard = state.activeCarbs?.value
+        context.activeInsulin = state.activeInsulin?.value // Sara's Pancreas: IOB for the widget
 
         return context
     }

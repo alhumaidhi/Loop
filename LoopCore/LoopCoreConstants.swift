@@ -21,7 +21,8 @@ public enum LoopCoreConstants {
     /// The longest a carb entry can take to absorb; matches LoopAlgorithm's limit
     public static let maximumCarbAbsorptionTimeInterval = TimeInterval(hours: 10)
 
-    public static let defaultCarbAbsorptionTimes: DefaultAbsorptionTimes = (fast: .minutes(30), medium: .hours(3), slow: .hours(5))
+    // Sara's Pancreas: GLP-1 slows absorption, so presets are 3h / 4h / 6h with 4h (medium) pre-selected
+    public static let defaultCarbAbsorptionTimes: DefaultAbsorptionTimes = (fast: .hours(3), medium: .hours(4), slow: .hours(6))
 
     /// How much historical glucose to include in a dosing decision
     /// Somewhat arbitrary, but typical maximum visible in bolus glucose preview

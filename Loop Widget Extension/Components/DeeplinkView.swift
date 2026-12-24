@@ -10,7 +10,10 @@ import SwiftUI
 
 fileprivate extension Deeplink {
     var deeplinkURL: URL {
-        URL(string: "loop://\(host.rawValue)")!
+        // Sara's Pancreas: open this app's own URL scheme (it differs when the app is renamed), falling back to "loop"
+        let configured = (Bundle.main.object(forInfoDictionaryKey: "AppURLScheme") as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
+        let scheme = configured.isEmpty || configured.contains("$(") ? "loop" : configured
+        return URL(string: "\(scheme)://\(host.rawValue)") ?? URL(string: "loop://\(host.rawValue)")!
     }
     
     var accentColor: Color {

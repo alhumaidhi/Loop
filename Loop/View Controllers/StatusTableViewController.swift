@@ -95,6 +95,15 @@ final class StatusTableViewController: LoopChartsTableViewController {
         tableView.register(InsulinSuspendedTableViewCell.nib(), forCellReuseIdentifier: InsulinSuspendedTableViewCell.className)
         tableView.register(RecentGlucoseTableViewCell.nib(), forCellReuseIdentifier: RecentGlucoseTableViewCell.className)
 
+        // Sara's Pancreas: chart display options default to on (now line, fixed 40–300 glucose scale, 6-hour window).
+        // They can still be changed in Settings > Display or with the time-range buttons above the charts.
+        UserDefaults.standard.register(defaults: [
+            DisplayPreference.nowLine: true,
+            DisplayPreference.fixedGlucoseScale: true,
+            DisplayPreference.historyHours: 6
+        ])
+        tableView.sectionHeaderTopPadding = 0
+
         applyDisplayPreferences()
 
         registerPumpManager()
@@ -481,6 +490,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
             statusCharts.glucose.glucoseDisplayRange = LoopConstants.glucoseChartDefaultDisplayBound
         }
         StatusChartsManager.ChartIndex.allCases.forEach { statusCharts.invalidateChart(atIndex: $0.rawValue) }
+        syncChartTimeRangeControl()
     }
 
     private func updateChartDateRange() {
@@ -492,7 +502,9 @@ final class StatusTableViewController: LoopChartsTableViewController {
         var historyHours = max(LoopConstants.statusChartMinimumHistoryDisplay.hours, totalHours - futureHours)
         let preferredHistoryHours = UserDefaults.standard.integer(forKey: DisplayPreference.historyHours)
         if preferredHistoryHours > 0 {
-            let forecastHours = preferredHistoryHours <= 3 ? 3 : futureHours
+            // Sara's Pancreas: show only about 2–3 hours of forecast to the right of "now" for every time window
+            // (display only; the full forecast used for dosing is unchanged)
+            let forecastHours = min(Self.chartForecastDisplayHours, futureHours)
             let widthScale = min(LoopConstants.statusChartMaximumWidthScale, max(1, availableWidth / LoopConstants.statusChartReferenceWidth))
             totalHours = (Double(preferredHistoryHours) + forecastHours) * Double(widthScale)
             historyHours = totalHours - forecastHours
@@ -561,7 +573,9 @@ final class StatusTableViewController: LoopChartsTableViewController {
         let automaticDosingEnabled = settingsManager.dosingEnabled
 
         let state = await loopManager.algorithmDisplayState
-        predictedGlucoseValues = state.output?.predictedGlucose.map(\.loopKit) ?? []
+        // Sara's Pancreas: only chart values up to the right edge of the chart (display only)
+        let chartEndDate = self.charts.maxEndDate
+        predictedGlucoseValues = (state.output?.predictedGlucose.map(\.loopKit) ?? []).filter { $0.startDate <= chartEndDate }
 
         /// Update the status HUDs immediately
         let lastLoopError: Error?
@@ -578,7 +592,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
         }
 
         if currentContext.contains(.carbs) {
-            cobValues = await loopManager.dynamicCarbsOnBoard(from: startDate)
+            cobValues = await loopManager.dynamicCarbsOnBoard(from: startDate).filter { $0.startDate <= chartEndDate }
         }
 
         // always check for cob
@@ -595,7 +609,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
 
         if currentContext.contains(.insulin) {
             doseEntries = try? await loopManager.doseStore.getNormalizedDoseEntries(start: startDate, end: nil)
-            iobValues = loopManager.iobValues.filterDateRange(startDate, nil)
+            iobValues = loopManager.iobValues.filterDateRange(startDate, chartEndDate)
             totalDelivery = await loopManager.totalDeliveredToday()?.value
         }
 
@@ -625,6 +639,8 @@ final class StatusTableViewController: LoopChartsTableViewController {
             // if the predicted glucose values are clamped, the eventually glucose description should not be displayed, since it may not align with what is being charted.
             self.eventualGlucoseDescription = nil
         }
+        // Sara's Pancreas: the "Eventually" value is not shown on the glucose chart
+        self.eventualGlucoseDescription = nil
         if currentContext.contains(.targets) {
             self.statusCharts.targetGlucoseSchedule = settingsManager.settings.glucoseTargetRangeSchedule
             self.statusCharts.preMealOverride = temporaryPresetsManager.preMealOverride
@@ -739,10 +755,11 @@ final class StatusTableViewController: LoopChartsTableViewController {
 
     // MARK: - Chart Section Data
 
+    // Sara's Pancreas: chart order is Glucose, Active Carbohydrates, Active Insulin (with insulin delivery)
     private enum ChartRow: Int, CaseIterable {
         case glucose
-        case iob
         case cob
+        case iob
     }
 
     // MARK: Glucose
@@ -1318,6 +1335,58 @@ final class StatusTableViewController: LoopChartsTableViewController {
         case .presets, .hud, .status:
             return UITableView.automaticDimension
         }
+    }
+
+    // MARK: - Sara's Pancreas: time-range buttons above the charts
+
+    private static let chartTimeRangeHours = [3, 6, 12, 24]
+    private static let chartHeaderHeight: CGFloat = 40
+    /// Hours of forecast shown to the right of "now" (the chart start is rounded to the hour, so 2–3 h are visible)
+    private static let chartForecastDisplayHours: Double = 3
+
+    private lazy var chartTimeRangeControl: UISegmentedControl = {
+        let control = UISegmentedControl(items: Self.chartTimeRangeHours.map { "\($0)h" })
+        control.addTarget(self, action: #selector(chartTimeRangeChanged(_:)), for: .valueChanged)
+        return control
+    }()
+
+    private lazy var chartHeaderView: UIView = {
+        let container = UIView()
+        container.backgroundColor = .systemBackground
+        chartTimeRangeControl.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(chartTimeRangeControl)
+        NSLayoutConstraint.activate([
+            chartTimeRangeControl.leadingAnchor.constraint(equalTo: container.layoutMarginsGuide.leadingAnchor),
+            chartTimeRangeControl.trailingAnchor.constraint(equalTo: container.layoutMarginsGuide.trailingAnchor),
+            chartTimeRangeControl.centerYAnchor.constraint(equalTo: container.centerYAnchor)
+        ])
+        return container
+    }()
+
+    /// Shows the stored time window on the buttons (none selected when "Full Forecast" is chosen in Settings > Display)
+    private func syncChartTimeRangeControl() {
+        let hours = UserDefaults.standard.integer(forKey: DisplayPreference.historyHours)
+        chartTimeRangeControl.selectedSegmentIndex = Self.chartTimeRangeHours.firstIndex(of: hours) ?? UISegmentedControl.noSegment
+    }
+
+    @objc private func chartTimeRangeChanged(_ control: UISegmentedControl) {
+        guard Self.chartTimeRangeHours.indices.contains(control.selectedSegmentIndex) else { return }
+        // Saving the preference triggers the same chart refresh as changing it in Settings > Display
+        UserDefaults.standard.set(Self.chartTimeRangeHours[control.selectedSegmentIndex], forKey: DisplayPreference.historyHours)
+    }
+
+    override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        guard Section(rawValue: section) == .charts else {
+            return nil
+        }
+        return chartHeaderView
+    }
+
+    override func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        guard Section(rawValue: section) == .charts else {
+            return 0
+        }
+        return Self.chartHeaderHeight
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
