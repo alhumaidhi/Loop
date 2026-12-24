@@ -289,6 +289,7 @@ public final class LoopCycle {
 
             let dosingStrategy = host.currentDosingStrategy
             input.recommendationType = dosingStrategy.recommendationType
+            SaraPartialApplication.apply(to: &input)
             outcome.dosingDecision.algorithmExperiments = host.algorithmExperiments(for: dosingStrategy, output: nil)
             outcome.input = input
 
@@ -587,5 +588,57 @@ public final class LoopCycle {
     /// Off the caller's actor.
     private static func runAlgorithm(input: StoredDataAlgorithmInput) async -> AlgorithmOutput<StoredCarbEntry> {
         Algorithm.run(input: input)
+    }
+}
+
+
+// MARK: - Sara's Pancreas: custom Glucose Based Partial Application table
+
+/// Replaces Loop's glucose-based partial application ramp (20 % at the lower correction target + 10 mg/dL, rising
+/// in a straight line to 80 % at 200 mg/dL) with Sara's table, which reaches 80 % sooner:
+///
+///     mg/dL above ramp start:   0    10    20    30    40    50    60    70+
+///     fraction of correction:  20 %  25 %  30 %  40 %  50 %  60 %  70 %  80 %
+///
+/// The ramp starts at the lower correction target + 10 mg/dL, exactly as in standard Loop (100 mg/dL with a 90–100
+/// range, so 80 % is reached at 170 mg/dL). The fraction is never below 20 % or above 80 % — the same limits as
+/// standard Loop — and it only applies when the "Glucose Based Partial Application" experiment is switched on.
+/// It scales the automatic bolus only; the size of the recommended correction itself is computed by Loop unchanged.
+enum SaraPartialApplication {
+    static let minFactor = 0.20
+    static let maxFactor = 0.80
+    static let lowerTargetDelta = 10.0
+    /// (mg/dL above the ramp start, fraction). Values in between are blended in a straight line.
+    static let table: [(delta: Double, factor: Double)] = [
+        (0, 0.20), (10, 0.25), (20, 0.30), (30, 0.40), (40, 0.50), (50, 0.60), (60, 0.70), (70, 0.80)
+    ]
+
+    /// `glucose` and `lowerTarget` in mg/dL.
+    static func factor(glucose: Double, lowerTarget: Double) -> Double {
+        guard glucose.isFinite, lowerTarget.isFinite else { return minFactor }
+        let delta = glucose - (lowerTarget + lowerTargetDelta)
+        guard delta > 0 else { return minFactor }
+        guard let last = table.last, delta < last.delta else { return maxFactor }
+        var result = minFactor
+        for (lower, upper) in zip(table, table.dropFirst()) where delta >= lower.delta && delta < upper.delta {
+            let fraction = (delta - lower.delta) / (upper.delta - lower.delta)
+            result = lower.factor + fraction * (upper.factor - lower.factor)
+        }
+        return min(max(result, minFactor), maxFactor)
+    }
+
+    /// When the glucose-based experiment is on, hand the algorithm Sara's fraction as its constant application factor
+    /// and switch the built-in ramp off for this run. If anything needed is missing, the input is left untouched and
+    /// standard Loop behavior applies.
+    static func apply(to input: inout StoredDataAlgorithmInput) {
+        guard input.experiments.contains(.glucoseBasedApplicationFactor),
+              let latestGlucose = input.glucoseHistory.last,
+              let lowerTarget = input.targetMgdl.last(where: { $0.startDate <= input.predictionStart })?.value.lowerBound
+        else {
+            return
+        }
+        let glucose = latestGlucose.quantity.doubleValue(for: .milligramsPerDeciliter)
+        input.automaticBolusApplicationFactor = factor(glucose: glucose, lowerTarget: lowerTarget)
+        input.experiments.remove(.glucoseBasedApplicationFactor)
     }
 }
