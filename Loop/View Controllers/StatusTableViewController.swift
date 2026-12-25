@@ -755,11 +755,11 @@ final class StatusTableViewController: LoopChartsTableViewController {
 
     // MARK: - Chart Section Data
 
-    // Sara's Pancreas: chart order is Glucose, Active Carbohydrates, Active Insulin (with insulin delivery)
+    // Sara's Pancreas: chart order is Glucose, Active Insulin (with insulin delivery), Active Carbohydrates
     private enum ChartRow: Int, CaseIterable {
         case glucose
-        case cob
         case iob
+        case cob
     }
 
     // MARK: Glucose
