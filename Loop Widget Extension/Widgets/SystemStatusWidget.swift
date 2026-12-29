@@ -43,7 +43,16 @@ struct SystemStatusWidgetEntryView: View {
         }
         .foregroundColor(entry.contextIsStale ? .staleGray : nil)
         .padding(5)
+        // Sara's Pancreas: no animation between timeline entries (old and new values were drawn over each other)
+        .animation(nil, value: entry.date)
         .widgetBackground()
+    }
+
+    private var glucoseAgeText: String {
+        guard let fetchedAt = entry.glucoseFetchedAt, let glucoseDate = entry.currentGlucose?.startDate else {
+            return ""
+        }
+        return ageString(from: glucoseDate, to: max(fetchedAt, entry.date))
     }
 
     private var loopCircle: some View {
@@ -90,13 +99,12 @@ struct SystemStatusWidgetEntryView: View {
 
                     Spacer(minLength: 0)
 
-                    if let fetchedAt = entry.glucoseFetchedAt, let glucoseDate = entry.currentGlucose?.startDate {
-                        Text(ageString(from: glucoseDate, to: max(fetchedAt, entry.date)))
-                            .font(.footnote)
-                            .foregroundColor(Color(UIColor.secondaryLabel))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                    }
+                    Text(glucoseAgeText)
+                        .font(.footnote)
+                        .foregroundColor(Color(UIColor.secondaryLabel))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .contentTransition(.identity)
                 }
                 .padding(.horizontal, 4)
 
