@@ -34,8 +34,12 @@ class StatusWidgetTimelineProvider: TimelineProvider {
 
     var glucoseStore: GlucoseStore!
 
+    /// Sara's Pancreas: the store is created asynchronously; update() waits for this so the
+    /// first timeline after the widget process starts is not built without glucose.
+    private var glucoseStoreInit: Task<Void, Never>?
+
     init() {
-        Task {
+        glucoseStoreInit = Task {
             glucoseStore = await GlucoseStore(
                 cacheStore: cacheStore,
                 provenanceIdentifier: HKSource.default().bundleIdentifier
@@ -106,8 +110,9 @@ class StatusWidgetTimelineProvider: TimelineProvider {
 
             var glucose: [StoredGlucoseSample] = []
 
-            // glucoseStore is async-initialized; guard prevents a force-unwrap crash
-            // when WidgetKit calls update before the init Task completes.
+            // glucoseStore is async-initialized; wait for it, so a fresh widget process
+            // does not skip the glucose fetch. The guard still prevents a force-unwrap crash.
+            await self.glucoseStoreInit?.value
             if let gs = self.glucoseStore {
                 do {
                     glucose = try await gs.getGlucoseSamples(start: startDate)
