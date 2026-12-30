@@ -12,8 +12,10 @@ extension View {
     @ViewBuilder
     func widgetBackground() -> some View {
         if #available(iOSApplicationExtension 17.0, *) {
+            // Sara's Pancreas: the background is just the colour. `background { ... }` here applied to
+            // the whole view, so the widget's content was drawn a second time behind itself.
             containerBackground(for: .widget) {
-                background { Color.widgetBackground }
+                Color.widgetBackground
             }
         } else {
             background { Color.widgetBackground }
