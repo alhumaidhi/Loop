@@ -23,3 +23,19 @@ public struct MissedMealSettings {
     /// notifying the user during an autobolus
     public static let maxNotificationDelay = TimeInterval(minutes: 4)
 }
+
+/// Sara's Pancreas: earlier missed meal alerts. These only send a notification; they never dose.
+enum SaraMissedMealSettings {
+    /// Fast rule: an unexplained rise of at least this much (mg/dL) over the newest 5-minute bucket
+    static let fastRise: Double = 10
+    static let fastBuckets = 1
+    /// Slow rule: an unexplained rise of at least this much (mg/dL) over the newest three buckets (15 minutes)
+    static let slowRise: Double = 20
+    static let slowBuckets = 3
+    /// The early rules are skipped when entered carbs were modeled to change glucose by this much (mg/dL) in the last 15 minutes
+    static let maxRecentCarbEffect: Double = 1
+    /// Carb amount (g) suggested by an early alert; the user edits it before saving (small snacks, coffee)
+    static let earlyAlertCarbs: Double = 10
+    /// Minimum time between two missed meal notifications
+    static let minNotificationSpacing = TimeInterval(hours: 1)
+}

@@ -130,6 +130,8 @@ class MealDetectionManager {
         /// Compute how much of the ICE effect we can't explain via our entered carbs
         /// Effect caching inspired by `LoopMath.predictGlucose`
         var effectValueCache: [Date: Double] = [:]
+        /// Sara's Pancreas: how much entered carbs were modeled to act in each bucket (to skip early alerts while a logged meal is absorbing)
+        var carbCounteractionCache: [Date: Double] = [:]
 
         /// Carb effects are cumulative, so we have to subtract the previous effect value
         var previousEffectValue: Double = filteredCarbEffects.first?.mgdl ?? 0
@@ -139,6 +141,7 @@ class MealDetectionManager {
             let value = effect.mgdl
             /// We do `-1 * (value - previousEffectValue)` because this will compute the carb _counteraction_ effect
             effectValueCache[effect.startDate] = (effectValueCache[effect.startDate] ?? 0) +  -1 * (value - previousEffectValue)
+            carbCounteractionCache[effect.startDate] = (carbCounteractionCache[effect.startDate] ?? 0) + (value - previousEffectValue)
             previousEffectValue = value
         }
 
@@ -165,6 +168,11 @@ class MealDetectionManager {
         
         var unexpectedDeviation: Double = 0
         var mealTime = now
+
+        // Sara's Pancreas: early alerts. Buckets are 5 minutes each, newest first.
+        var bucketsSummed = 0
+        var recentCarbEffect: Double = 0
+        var quickMeal: (time: Date, deviation: Double)? = nil
         
         /// Dates the algorithm uses when computing effects
         /// Have the range go from newest -> oldest time
@@ -188,6 +196,23 @@ class MealDetectionManager {
             }
             
             unexpectedDeviation += unexpectedEffect
+
+            // Sara's Pancreas: check the fast (5 min) and slow (15 min) early rules on the newest buckets.
+            bucketsSummed += 1
+            if bucketsSummed <= SaraMissedMealSettings.slowBuckets {
+                recentCarbEffect += abs(carbCounteractionCache[pastTime] ?? 0)
+                if bucketsSummed == SaraMissedMealSettings.fastBuckets,
+                   unexpectedDeviation >= SaraMissedMealSettings.fastRise,
+                   quickMeal == nil
+                {
+                    quickMeal = (pastTime, unexpectedDeviation)
+                }
+                if bucketsSummed == SaraMissedMealSettings.slowBuckets,
+                   unexpectedDeviation >= SaraMissedMealSettings.slowRise
+                {
+                    quickMeal = (pastTime, unexpectedDeviation)
+                }
+            }
 
             guard dateSearchRange.contains(pastTime) else {
                 /// This time is too recent to check for a missed meal
@@ -225,6 +250,11 @@ class MealDetectionManager {
         
         let mealTimeTooRecent = now.timeIntervalSince(mealTime) < MissedMealSettings.minRecency
         guard !mealTimeTooRecent else {
+            // Sara's Pancreas: the standard rule found nothing. Fall back to the early rules, but only
+            // when no entered carbs were absorbing in the last 15 minutes (a logged meal is not a missed one).
+            if let quickMeal, recentCarbEffect < SaraMissedMealSettings.maxRecentCarbEffect {
+                return .hasMissedMeal(startTime: quickMeal.time, carbAmount: SaraMissedMealSettings.earlyAlertCarbs)
+            }
             return .noMissedMeal
         }
 
@@ -311,7 +341,8 @@ class MealDetectionManager {
         
         // Figure out if we should deliver a notification
         let now = date
-        let notificationTimeTooRecent = now.timeIntervalSince(lastMissedMealNotification?.deliveryTime ?? .distantPast) < (MissedMealSettings.maxRecency - MissedMealSettings.minRecency)
+        // Sara's Pancreas: at most one missed meal alert per hour (stock Loop: about two hours).
+        let notificationTimeTooRecent = now.timeIntervalSince(lastMissedMealNotification?.deliveryTime ?? .distantPast) < SaraMissedMealSettings.minNotificationSpacing
         
         guard
             case .hasMissedMeal(let startTime, let carbAmount) = status,
